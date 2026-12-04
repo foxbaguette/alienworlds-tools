@@ -338,7 +338,35 @@ async function landClaims(): Promise<void> {
  */
 async function projects(): Promise<void> {
   const pick = flag('--project')
-  for (const def of PROJECTS.filter((p) => !pick || p.key === pick)) {
+
+  /*
+    The stalest project first.
+
+    The steps outside are already ordered this way, and this one defeated it.
+    `behindSince` takes the OLDEST of the five files a step watches, so
+    `projects` sorts first on the strength of Arkhive, Naron and Treasure
+    Hunt being fifty days behind — and then reads in array order, which puts
+    Mission Control and Planetary Defense first. Those two are current and
+    cost about three quarters of an hour a day each, so a five-hour run spent
+    all of it bringing two up-to-date projects up to date, and the three it
+    sorted first for were never reached at all. Ten nights running.
+  */
+  const lastDay = (key: string): string => {
+    try {
+      const days = JSON.parse(readFileSync(`public/data/projects/${key}.json`, 'utf8')).days ?? []
+      return days.length ? String(days[days.length - 1].date) : '0000-01-01'
+    } catch {
+      return '0000-01-01'
+    }
+  }
+
+  const todo = PROJECTS.filter((p) => !pick || p.key === pick)
+  const order = pick ? todo : [...todo].sort((a, b) => lastDay(a.key).localeCompare(lastDay(b.key)))
+  if (!pick && order.length > 1) {
+    console.log(`projects: ${order.map((d) => `${d.key} (${lastDay(d.key)})`).join(', ')}`)
+  }
+
+  for (const def of order) {
     const FILE = partOf(`public/data/projects/${def.key}.json`)
     const file = load<ProjectFile>(FILE, { generatedAt: '', days: [] })
     const yesterday = untilFlag ?? dayOf(Date.now() - DAY_MS)
